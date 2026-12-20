@@ -56,7 +56,7 @@ nav .links a.l:hover{color:#fff}
 .rate b{color:var(--warn);letter-spacing:2px}
 .hero .ctas{display:flex;gap:10px;flex-wrap:wrap}
 .vitrine{position:relative;height:100vh;display:flex;align-items:center;justify-content:center;padding-right:max(20px,calc((100vw - 1180px)/2))}
-.vitrine canvas{width:100%;aspect-ratio:1276/720;display:block}
+.vitrine canvas{width:100%;aspect-ratio:16/10;display:block;background:radial-gradient(60% 45% at 50% 72%,rgba(255,106,31,.22),transparent 70%)}
 .vitrine .cap{position:absolute;left:8%;bottom:16vh;font-size:13px;color:var(--mute);max-width:30ch}
 .hint{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--mute);z-index:3}
 
@@ -255,7 +255,7 @@ table.cl td.n{font-feature-settings:"tnum"}
       </div>
     </div>
     <div class="vitrine">
-      <canvas id="razor" width="1276" height="720" aria-hidden="true"></canvas>
+      <canvas id="razor" aria-hidden="true"></canvas>
       <p class="cap">Navalha, toalha quente e acabamento no detalhe.</p>
     </div>
     <span class="hint" id="hint">Role a página</span>
@@ -325,7 +325,7 @@ table.cl td.n{font-feature-settings:"tnum"}
   <div class="wrap">
     <span>Leandro Barber Studio · Avaré (SP)</span>
     <span><button type="button" id="proLink">Área do barbeiro</button> · <button type="button" id="privLink">Privacidade</button></span>
-    <span>Modelo de demonstração feito pela FUTURE. Imagem da navalha gerada com IA (Kling).</span>
+    <span>Modelo de demonstração feito pela FUTURE.</span>
   </div>
 </footer>
 
@@ -859,20 +859,6 @@ function pPrecos(){
     DB.services.forEach(s=>{s.min=+f.get('m_'+s.id);if(!s.consult)s.p=+f.get('p_'+s.id)});save();renderServices();toast('Preços salvos');drawPanel()};
 }
 
-/* ---------- navalha por rolagem ---------- */
-function razor(){
-  const cv=$('#razor'),g=cv.getContext('2d'),N=121,imgs=[];let cur=0,target=0,drawn=-1;
-  for(let i=1;i<=N;i++){const im=new Image();im.decoding='async';im.src='frames/f'+String(i).padStart(3,'0')+'.jpg';im.onload=()=>{if(i===1)drawn=-1};imgs.push(im)}
-  const hero=$('.hero');
-  const onS=()=>{const r=hero.getBoundingClientRect(),span=hero.offsetHeight-innerHeight;target=Math.min(1,Math.max(0,-r.top/Math.max(1,span)));$('#hint').style.opacity=target>.05?0:1};
-  const still=matchMedia('(prefers-reduced-motion: reduce)');
-  const tick=()=>{cur+=still.matches?(target-cur):(target-cur)*.14;const k=Math.round(cur*(N-1));
-    if(k!==drawn){let im=imgs[k];if(!(im&&im.complete&&im.naturalWidth)){for(let j=k;j>=0;j--)if(imgs[j].complete&&imgs[j].naturalWidth){im=imgs[j];break}}
-      if(im&&im.naturalWidth){g.drawImage(im,0,0,cv.width,cv.height);drawn=imgs.indexOf(im)===k?k:-1}}
-    requestAnimationFrame(tick)};
-  addEventListener('scroll',onS,{passive:true});onS();requestAnimationFrame(tick);
-}
-
 /* ---------- cookies / privacidade ---------- */
 function privacy(){openSheet('Privacidade');body(`<div style="color:#cfc8bf;display:grid;gap:12px;font-size:15px">
   <p>A Leandro Barber Studio guarda apenas o que precisa para marcar seu horário: nome, e-mail, WhatsApp e os horários que você agenda.</p>
@@ -884,7 +870,8 @@ function privacy(){openSheet('Privacidade');body(`<div style="color:#cfc8bf;disp
 async function init(){
   let raw=store.get(KEY);try{DB=raw?JSON.parse(raw):null}catch(e){DB=null}
   if(!DB||DB.v!==1){DB=await seed();save()}
-  renderWho();renderChairs();renderServices();renderHours();razor();
+  renderWho();renderChairs();renderServices();renderHours();
+  const hint=$('#hint');addEventListener('scroll',()=>{hint.style.opacity=scrollY>40?0:1},{passive:true});
   document.querySelectorAll('[data-book]').forEach(b=>b.onclick=()=>startBooking({}));
   $('#whoBtn').onclick=openAccount;
   $('#proLink').onclick=()=>{const u=me();if(u&&u.role==='barber')openPanel();else{authMode='in';authFlow('Área do barbeiro',()=>{const v=me();if(v&&v.role==='barber')openPanel();else{toast('Essa conta não é de barbeiro');openAccount()}})}};
@@ -897,6 +884,105 @@ async function init(){
 }
 init();
 })();
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+{
+const cv = document.getElementById('razor'), hero = document.querySelector('.hero');
+let R;
+try { R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); } catch (e) { cv.classList.add('nogl'); }
+if (R) {
+R.setPixelRatio(Math.min(devicePixelRatio, 2));
+R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+R.outputColorSpace = THREE.SRGBColorSpace;
+const S = new THREE.Scene();
+const pm = new THREE.PMREMGenerator(R);
+S.environment = pm.fromScene(new RoomEnvironment(R), 0.04).texture;
+const C = new THREE.PerspectiveCamera(30, 16 / 9, .1, 100); C.position.set(0, 0, 11);
+const key = new THREE.SpotLight(0xff7a2a, 140, 30, .5, .6); key.position.set(4, -2, -4); S.add(key);
+const rim = new THREE.DirectionalLight(0x9fb8ff, 1.4); rim.position.set(-6, 4, -3); S.add(rim);
+const top = new THREE.DirectionalLight(0xffffff, 1.2); top.position.set(1, 6, 6); S.add(top);
+const spec = new THREE.SpotLight(0xffffff, 260, 40, .35, .8); spec.position.set(-3, 5, 8); S.add(spec);
+const warm = new THREE.PointLight(0xff6a1f, 40, 12); warm.position.set(0, -2.4, 1.5); S.add(warm);
+const steel = new THREE.MeshPhysicalMaterial({ color: 0xe8ebef, metalness: 1, roughness: .09, envMapIntensity: .55, clearcoat: .6, clearcoatRoughness: .05 });
+const edgeMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 1, roughness: .05 });
+const resin = new THREE.MeshPhysicalMaterial({ color: 0x0c0b0a, metalness: .1, roughness: .35, clearcoat: 1, clearcoatRoughness: .08 });
+const brass = new THREE.MeshPhysicalMaterial({ color: 0xc8963e, metalness: 1, roughness: .25 });
+
+const razor = new THREE.Group(); S.add(razor);
+const handle = new THREE.Group(); razor.add(handle);
+const blade = new THREE.Group(); razor.add(blade);
+
+// cabo: duas placas finas e arredondadas, pinos de latão
+const inner = new THREE.Group(); razor.add(inner); inner.add(handle); inner.add(blade);
+const hs = new THREE.Shape();
+hs.moveTo(0, -.2); hs.lineTo(3.2, -.17);
+hs.quadraticCurveTo(3.6, -.16, 3.6, 0); hs.quadraticCurveTo(3.6, .17, 3.2, .18);
+hs.lineTo(0, .22); hs.quadraticCurveTo(-.26, .22, -.26, 0); hs.quadraticCurveTo(-.26, -.2, 0, -.2);
+const hg = new THREE.ExtrudeGeometry(hs, { depth: .05, bevelEnabled: true, bevelThickness: .025, bevelSize: .025, bevelSegments: 6, curveSegments: 48 });
+hg.translate(0, 0, -.025);
+const p1 = new THREE.Mesh(hg, resin); p1.position.z = .075; handle.add(p1);
+const p2 = new THREE.Mesh(hg, resin); p2.position.z = -.075; handle.add(p2);
+const wedge = new THREE.Mesh(new THREE.BoxGeometry(.34, .3, .1), resin); wedge.position.x = 3.3; handle.add(wedge);
+for (const x of [0, 3.3]) { for (const z of [.13, -.13]) { const cap = new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, .02, 32), brass); cap.rotation.x = Math.PI / 2; cap.position.set(x, 0, z); handle.add(cap); } }
+
+// lâmina de navalha: espiga curta com ranhuras, corpo largo, dorso reto, ponta quadrada
+const bs = new THREE.Shape();
+bs.moveTo(.18, .1); bs.lineTo(-.7, .1);           // dorso da espiga
+bs.lineTo(-.85, .16); bs.lineTo(-3.25, .16);      // dorso da lâmina
+bs.quadraticCurveTo(-3.38, .16, -3.38, .02);
+bs.lineTo(-3.38, -.5); bs.quadraticCurveTo(-3.38, -.62, -3.24, -.62); // ponta quadrada
+bs.lineTo(-1.0, -.62); bs.quadraticCurveTo(-.82, -.62, -.76, -.46);   // fio
+bs.lineTo(-.62, -.14); bs.lineTo(.18, -.12); bs.quadraticCurveTo(.3, -.01, .18, .1);
+const bg = new THREE.ExtrudeGeometry(bs, { depth: .03, bevelEnabled: true, bevelThickness: .012, bevelSize: .012, bevelSegments: 4, curveSegments: 48 });
+bg.translate(0, 0, -.015);
+const bm = new THREE.Mesh(bg, steel); blade.add(bm);
+const ec = new THREE.LineCurve3(new THREE.Vector3(-3.3, -.625, 0), new THREE.Vector3(-1.0, -.625, 0));
+const edge = new THREE.Mesh(new THREE.TubeGeometry(ec, 20, .01, 8), edgeMat); blade.add(edge);
+for (let i = 0; i < 6; i++) { const j = new THREE.Mesh(new THREE.BoxGeometry(.025, .03, .05), steel); j.position.set(-.1 - i * .09, .115, 0); blade.add(j); }
+const pinB = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, .22, 32), brass); pinB.rotation.x = Math.PI / 2; blade.add(pinB);
+
+// sombra de chão suave
+const sh = new THREE.Mesh(new THREE.PlaneGeometry(8, 3), new THREE.MeshBasicMaterial({ transparent: true, opacity: .55, depthWrite: false, map: (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); const r = g.createRadialGradient(128, 64, 4, 128, 64, 120); r.addColorStop(0, 'rgba(0,0,0,.9)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 128); return new THREE.CanvasTexture(c); })() }));
+sh.rotation.x = -Math.PI / 2; sh.position.y = -1.9; S.add(sh);
+
+
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let target = 0, cur = 0; const t0 = performance.now();
+const keys = [ // [progresso, abertura, rotY, rotX, rotZ, x, y, escala]
+  [0.00, 0.12, -0.45, 0.30, 0.06, 0.9, -0.1, 1.05],
+  [0.35, 0.80, -0.15, 0.14, 0.02, 0.6, 0.05, 1.00],
+  [0.65, 1.00, 0.60, 0.05, -0.08, -0.3, 0.0, 0.98],
+  [1.00, 1.00, 2.70, -0.22, 0.06, 0.4, -0.1, 0.95]
+];
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = k => k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+function pose(p) { for (let i = 0; i < keys.length - 1; i++) { const a = keys[i], b = keys[i + 1]; if (p <= b[0]) { const k = ease((p - a[0]) / (b[0] - a[0])); return a.map((v, j) => lerp(v, b[j], k)); } } return keys[keys.length - 1]; }
+function size() { const w = cv.clientWidth || 600, h = cv.clientHeight || 340; R.setSize(w, h, false); C.aspect = w / h; C.position.z = 10.5 * Math.max(1, 1.75 / C.aspect); C.updateProjectionMatrix(); }
+addEventListener('resize', size); size();
+function onScroll() { const r = hero.getBoundingClientRect(), span = hero.offsetHeight - innerHeight; target = Math.min(1, Math.max(0, -r.top / Math.max(1, span))); }
+addEventListener('scroll', onScroll, { passive: true }); onScroll();
+let visible = true; new IntersectionObserver(e => { visible = e[0].isIntersecting }).observe(cv);
+function frame(now) {
+  if (visible) {
+    cur += (target - cur) * (still.matches ? 1 : .08);
+    const [, open, ry, rx, rz, x, y, sc] = pose(cur);
+    const idle = still.matches ? 0 : Math.sin((now - t0) / 1400) * .06;
+    razor.rotation.set(rx + idle * .5, ry + idle, rz);
+    razor.position.set(x, y + idle * .4, 0);
+    inner.position.x = lerp(-1.8, 0.1, open);
+    razor.scale.setScalar(sc * 1.3);
+    blade.rotation.z = lerp(-Math.PI * .99, 0.04, open);
+    key.intensity = 90 + open * 120;
+    R.render(S, C);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+}
 </script>
 </body>
 </html>
