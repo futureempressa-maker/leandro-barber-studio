@@ -65,7 +65,7 @@ section.blk{padding:120px 0}
 .sub{color:var(--mute);max-width:52ch;font-size:17px}
 
 /* chairs */
-.chairs{display:grid;grid-template-columns:repeat(2,1fr);gap:22px;margin-top:46px}
+.chairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px;margin-top:46px}
 .chair{position:relative;text-align:left;border:1px solid var(--line);border-radius:22px;padding:26px 26px 24px;background:radial-gradient(120% 80% at 50% 0%,#1c1814 0%,#0a0908 60%);overflow:hidden;transition:border-color .2s}
 .chair:hover,.chair.on{border-color:var(--fire)}
 .chair .lamp{position:absolute;top:0;left:50%;width:70%;height:60%;transform:translateX(-50%);background:radial-gradient(50% 60% at 50% 0%,rgba(255,138,76,.35),transparent 70%);opacity:0;transition:opacity .35s}
@@ -132,7 +132,7 @@ footer button{text-decoration:underline;color:var(--mute);font-size:13px}
 .o.on{border-color:var(--fire);background:#1d130c}
 .o small{display:block;color:var(--mute);font-size:13px}
 .o .pr{font-weight:800;font-feature-settings:"tnum";white-space:nowrap}
-.minichairs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.minichairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .minichairs .o{flex-direction:column;align-items:center;text-align:center;padding:16px 8px}
 .minichairs svg{width:76px;height:76px}
 .days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
@@ -399,14 +399,14 @@ const SERVICES=[
   {id:'protese',n:'Prótese capilar',d:'Avaliação e manutenção',min:90,p:0,consult:true}
 ];
 const BARBERS=[
-  {id:'leandro',n:'Leandro',what:'Dono do estúdio. Degradê, platinado e prótese capilar.',owner:true},
-  {id:'ju',n:'Ju',what:'Cortes modernos, barba na navalha e pigmentação.'}
+  {id:'leandro',n:'Leandro',what:'Dono do estúdio. Degradê, platinado e prótese capilar.',owner:true,com:0},
+  {id:'ju',n:'Ju',what:'Cortes modernos, barba na navalha e pigmentação.',com:50}
 ];
 
 async function seed(){
-  const db={v:1,services:SERVICES.map(s=>({...s})),barbers:BARBERS.map(b=>({...b})),users:[],bookings:[],blocks:[],waitlist:[]};
-  db.users.push({id:'u_leandro',name:'Leandro',email:'leandro@barber.com',phone:SHOP_WA,pass:await hash('leandro123'),role:'barber',barber:'leandro',owner:true,created:today()});
-  db.users.push({id:'u_ju',name:'Ju',email:'ju@barber.com',phone:SHOP_WA,pass:await hash('ju1234'),role:'barber',barber:'ju',created:today()});
+  const db={v:1,cfg:{lead:60,cancelH:2,maxNo:3},services:SERVICES.map(s=>({...s})),barbers:BARBERS.map(b=>({...b,hours:JSON.parse(JSON.stringify(HOURS))})),users:[],bookings:[],blocks:[],waitlist:[]};
+  db.users.push({id:'u_leandro',name:'Leandro',email:'leandro@barber.com',phone:'',pass:await hash('leandro123'),role:'barber',barber:'leandro',owner:true,created:today()});
+  db.users.push({id:'u_ju',name:'Ju',email:'ju@barber.com',phone:'',pass:await hash('ju1234'),role:'barber',barber:'ju',created:today()});
   const names=[['Gabriel Souza','14998110231'],['Matheus Lima','14997320455'],['Rafael Andrade','14996110987'],['João Vitor','14998874512'],['Pedro Henrique','14997001234'],['Lucas Martins','14996654321'],['Felipe Rocha','14998543210'],['Thiago Moraes','14997665544'],['Caio Ribeiro','14996332211'],['Bruno Alves','14998221100'],['Enzo Carvalho','14997889900'],['Diego Pires','14996778899']];
   const pass=await hash('123456');
   names.forEach((x,i)=>db.users.push({id:'c'+i,name:x[0],email:x[0].toLowerCase().split(' ')[0]+i+'@email.com',phone:x[1],pass,role:'client',created:ds(addDays(new Date(),-40+i*3))}));
@@ -431,17 +431,31 @@ async function seed(){
   if(h0&&h0[1]-h0[0]>300)db.blocks.push({id:uid(),barber:'ju',date:today(),start:720,min:60,why:'Almoço'});
   return db;
 }
+function migrate(db){
+  db.cfg=Object.assign({lead:60,cancelH:2,maxNo:3},db.cfg||{});
+  db.barbers.forEach((b,i)=>{if(!b.hours)b.hours=JSON.parse(JSON.stringify(HOURS));if(b.com==null)b.com=b.owner?0:50});
+  db.users.forEach(u=>{if(u.role==='barber'&&u.phone===SHOP_WA)u.phone=''});
+  return db;
+}
+function hoursOf(db,bar,date){const bb=db.barbers.find(x=>x.id===bar);return (bb&&bb.hours?bb.hours:HOURS)[parse(date).getDay()]||null}
+const hoursFor=(bar,date)=>hoursOf(DB,bar,date);
+const openFor=(bar,date)=>bar==='any'?DB.barbers.some(b=>hoursFor(b.id,date)):!!hoursFor(bar,date);
+const shopOpen=date=>DB.barbers.some(b=>hoursFor(b.id,date));
+function minsUntil(b){return Math.round((parse(b.date)-parse(today()))/864e5)*1440+b.start-nowMin()}
+const noShows=cid=>DB.bookings.filter(b=>b.client===cid&&b.status==='noshow').length;
+const isBlocked=u=>u&&u.role==='client'&&!u.unblocked&&noShows(u.id)>=DB.cfg.maxNo;
+const REVIEW='https://search.google.com/local/writereview?placeid=ChIJRVhGCaElwZQRB-2sGdM-mLE';
 function overlaps(a,am,b,bm){return a<b+bm&&b<a+am}
 function fits(db,bar,date,t,min,ignoreId){
-  const h=HOURS[parse(date).getDay()];if(!h||t<h[0]||t+min>h[1])return false;
+  const h=hoursOf(db,bar,date);if(!h||t<h[0]||t+min>h[1])return false;
   if(db.bookings.some(b=>b.id!==ignoreId&&b.barber===bar&&b.date===date&&(b.status==='confirmed'||b.status==='done')&&overlaps(t,min,b.start,b.min)))return false;
   if(db.blocks.some(b=>b.barber===bar&&b.date===date&&overlaps(t,min,b.start,b.min)))return false;
   return true;
 }
 function freeSlots(bar,date,min){
-  const h=HOURS[parse(date).getDay()];if(!h)return[];
-  const out=[],isToday=date===today(),nm=nowMin();
-  for(let t=h[0];t+min<=h[1];t+=STEP){if(isToday&&t<=nm+10)continue;if(fits(DB,bar,date,t,min))out.push(t)}
+  const h=hoursFor(bar,date);if(!h)return[];
+  const out=[],isToday=date===today(),nm=nowMin(),lead=(DB.cfg&&DB.cfg.lead!=null)?DB.cfg.lead:60;
+  for(let t=h[0];t+min<=h[1];t+=STEP){if(isToday&&t<nm+lead)continue;if(fits(DB,bar,date,t,min))out.push(t)}
   return out;
 }
 function nextFree(bar){for(let d=0;d<14;d++){const date=ds(addDays(new Date(),d)),s=freeSlots(bar,date,30);if(s.length)return{date,t:s[0]}}return null}
@@ -483,11 +497,13 @@ function chairSVG(tone){return `<svg viewBox="0 0 220 230" aria-hidden="true">
     <path d="M70 34 Q110 26 150 34" stroke="#ffffff30" stroke-width="4" fill="none" stroke-linecap="round"/>
   </g></svg>`}
 const TONES={leandro:'#B3261E',ju:'#24406E',any:'#6b625a'};
+const TONE_X=['#2F5D50','#6B4A8E','#8E6B2F','#5D5D5D'];
+const toneOf=id=>TONES[id]||TONE_X[Math.max(0,DB.barbers.findIndex(b=>b.id===id))%TONE_X.length];
 
 /* ---------- landing ---------- */
 function renderChairs(){
   $('#chairs').innerHTML=DB.barbers.map(b=>{const nf=nextFree(b.id);
-    return `<button class="chair" type="button" data-chair="${b.id}"><span class="lamp"></span>${chairSVG(TONES[b.id]||'#333')}
+    return `<button class="chair" type="button" data-chair="${b.id}"><span class="lamp"></span>${chairSVG(toneOf(b.id))}
     <div class="who">Cadeira do ${esc(b.n)}</div><div class="what">${esc(b.what)}</div>
     <div class="next"><i></i>${nf?'Próximo horário livre: '+dayLabel(nf.date)+' às '+hm(nf.t):'Agenda cheia nos próximos dias'}</div>
     <span class="btn fire sm go">Ver horários</span></button>`}).join('');
@@ -500,7 +516,7 @@ function renderServices(){
   document.querySelectorAll('[data-svc]').forEach(b=>b.onclick=()=>startBooking({service:b.dataset.svc}));
 }
 function renderHours(){const t=new Date().getDay();
-  $('#hours').innerHTML=[2,3,4,5,6,0,1].map(d=>{const h=HOURS[d];return `<div class="${d===t?'today':''}"><span>${WD[d][0].toUpperCase()+WD[d].slice(1)}</span><span>${h?hm(h[0])+' às '+hm(h[1]):'Fechado'}</span></div>`}).join('')}
+  $('#hours').innerHTML=[2,3,4,5,6,0,1].map(d=>{const hs=DB.barbers.map(b=>b.hours?b.hours[d]:HOURS[d]).filter(Boolean);const h=hs.length?[Math.min(...hs.map(x=>x[0])),Math.max(...hs.map(x=>x[1]))]:null;return `<div class="${d===t?'today':''}"><span>${WD[d][0].toUpperCase()+WD[d].slice(1)}</span><span>${h?hm(h[0])+' às '+hm(h[1]):'Fechado'}</span></div>`}).join('')}
 
 /* ---------- agendamento ---------- */
 let B={};
@@ -512,7 +528,7 @@ function drawBooking(){
   const s=B.service&&svc(B.service);
   if(B.step===0){
     body(stepsBar(0)+`<div class="lbl">Escolha sua cadeira</div><div class="minichairs">`+
-      [...DB.barbers.map(b=>({id:b.id,n:b.n,tone:TONES[b.id]})),{id:'any',n:'Quem estiver livre',tone:TONES.any}].map(b=>`<button type="button" class="o ${B.barber===b.id?'on':''}" data-b="${b.id}">${chairSVG(b.tone)}<b>${esc(b.n)}</b></button>`).join('')+`</div>`);
+      [...DB.barbers.map(b=>({id:b.id,n:b.n,tone:toneOf(b.id)})),{id:'any',n:'Quem estiver livre',tone:TONES.any}].map(b=>`<button type="button" class="o ${B.barber===b.id?'on':''}" data-b="${b.id}">${chairSVG(b.tone)}<b>${esc(b.n)}</b></button>`).join('')+`</div>`);
     document.querySelectorAll('[data-b]').forEach(el=>el.onclick=()=>{B.barber=el.dataset.b;B.date=null;B.t=null;B.step=B.service?2:1;drawBooking()});
     foot('');return;
   }
@@ -525,7 +541,7 @@ function drawBooking(){
   }
   if(B.step===2){
     if(!B.date){for(let d=0;d<21;d++){const x=ds(addDays(new Date(),d));if(slotsFor(x).length){B.date=x;break}}}
-    let days='';for(let d=0;d<21;d++){const x=addDays(new Date(),d),k=ds(x),closed=!HOURS[x.getDay()];
+    let days='';for(let d=0;d<21;d++){const x=addDays(new Date(),d),k=ds(x),closed=!openFor(B.barber,k);
       days+=`<button type="button" class="day ${B.date===k?'on':''}" data-d="${k}" ${closed?'disabled':''}><small>${d===0?'hoje':WDs[x.getDay()]}</small><b>${x.getDate()}</b><small>${closed?'fechado':MO[x.getMonth()]}</small></button>`}
     const sl=B.date?slotsFor(B.date):[];
     const who=B.barber==='any'?'quem estiver livre':barber(B.barber).n;
@@ -548,6 +564,7 @@ function drawBooking(){
   if(B.step===3){
     const u=me();
     $('#sTitle').textContent=B.reschedule?'Confirmar novo horário':'Confirmar horário';
+    if(isBlocked(u)){body(`<div class="ticket"><div class="big" style="font-size:26px">Fale com a barbearia</div><p style="color:#d8d1c8;margin-top:8px">Sua conta tem ${noShows(u.id)} faltas sem aviso, então o agendamento pelo site foi pausado. Chame no WhatsApp que a gente marca pra você.</p></div><div class="acts"><a class="btn fire" target="_blank" rel="noopener" href="${wa(SHOP_WA,'Oi! Quero marcar um horário, meu agendamento pelo site está pausado.')}">Chamar no WhatsApp</a></div>`);foot('');return}
     const bar=B.barber==='any'?pickBarber(B.date,B.t,s.min):B.barber;
     body(stepsBar(3)+`<div class="ticket"><span style="color:var(--mute);font-size:13px">Confira e confirme</span><div class="big">${hm(B.t)}</div><div style="color:#d8d1c8;margin-bottom:12px">${dayLabel(B.date)}</div>
       <div class="row"><span>Cadeira</span><b>${bar?esc(barber(bar).n):'-'}</b></div>
@@ -561,6 +578,7 @@ function drawBooking(){
     $('#back').onclick=()=>{B.step=2;drawBooking()};
     $('#conf').onclick=async()=>{const c=$('#conf');if(c.dataset.busy)return;c.dataset.busy=1;
       try{if(!me()){const v=await authSubmit();if(!v)return;if(v.role==='barber'){toast('Conta de barbeiro: use "Marcar cliente" no painel');openPanel();return}}
+        if(isBlocked(me())){drawBooking();return}
         confirmBooking(bar)}finally{delete c.dataset.busy}};
   }
 }
@@ -573,8 +591,8 @@ function confirmBooking(bar){
   const s=svc(B.service),u=me();
   if(!bar||!fits(DB,bar,B.date,B.t,s.min,B.reschedule)||(B.date===today()&&B.t<=nowMin())){toast('Esse horário acabou de ser ocupado. Escolha outro.');B.t=null;B.step=2;drawBooking();return}
   let bk;
-  if(B.reschedule){bk=DB.bookings.find(x=>x.id===B.reschedule);const old={date:bk.date,start:bk.start,barber:bk.barber};Object.assign(bk,{barber:bar,service:s.id,date:B.date,start:B.t,min:s.min,price:s.p});freed(old.barber,old.date,old.start)}
-  else{bk={id:uid(),client:u.id,barber:bar,service:s.id,date:B.date,start:B.t,min:s.min,price:s.p,status:'confirmed',created:today()};DB.bookings.push(bk)}
+  if(B.reschedule){bk=DB.bookings.find(x=>x.id===B.reschedule);const old={date:bk.date,start:bk.start,barber:bk.barber};Object.assign(bk,{barber:bar,service:s.id,date:B.date,start:B.t,min:s.min,price:s.p,ts:Date.now(),moved:true});freed(old.barber,old.date,old.start)}
+  else{bk={id:uid(),client:u.id,barber:bar,service:s.id,date:B.date,start:B.t,min:s.min,price:s.p,status:'confirmed',created:today(),ts:Date.now()};DB.bookings.push(bk)}
   DB.waitlist=DB.waitlist.filter(w=>!(w.client===u.id&&w.date===B.date));
   save();showTicket(bk,!!B.reschedule);
 }
@@ -609,11 +627,12 @@ function authFields(btn,note){
   return `<div class="tabs2"><button type="button" class="${authMode==='new'?'on':''}" data-m="new">Sou novo aqui</button><button type="button" class="${authMode==='in'?'on':''}" data-m="in">Já tenho conta</button></div>
     <form class="f" id="af" novalidate>
       ${authMode==='new'?`<label>Nome<input name="name" autocomplete="name" required maxlength="60"></label><label>WhatsApp<input name="phone" inputmode="tel" autocomplete="tel" placeholder="(14) 99999-9999" required></label>`:''}
-      <label>E-mail<input name="email" type="email" autocomplete="email" required></label>
+      <label>${authMode==='new'?'E-mail':'E-mail ou WhatsApp'}<input name="email" type="${authMode==='new'?'email':'text'}" autocomplete="${authMode==='new'?'email':'username'}" required></label>
       <label>${authMode==='new'?'Crie uma senha':'Senha'}<input name="pass" type="password" autocomplete="${authMode==='new'?'new-password':'current-password'}" required minlength="6"></label>
       ${authMode==='new'?`<label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;color:#cfc8bf"><input type="checkbox" name="lgpd" style="width:20px;height:20px;margin-top:2px;flex:none"> Concordo que a barbearia guarde meu nome, e-mail e WhatsApp para gerenciar meus horários (LGPD).</label>`:''}
       <div class="err" id="aerr"></div>
       ${btn?`<button class="btn fire" type="submit">${btn}</button>`:''}
+      ${authMode==='in'?`<a class="note" style="display:block" target="_blank" rel="noopener" href="${wa(SHOP_WA,'Oi! Esqueci minha senha do site de agendamento.')}">Esqueci a senha</a>`:''}
       ${note&&authMode==='in'?'<p class="note">Barbeiro? Use o e-mail e a senha do painel.</p>':''}
     </form>`}
 /* valida o formulário e entra ou cria a conta; devolve o usuário ou null */
@@ -623,11 +642,12 @@ async function authSubmit(){
   if(authMode==='new'){const name=String(f.get('name')||'').trim(),phone=onlyDigits(f.get('phone'));
     if(name.length<2){err.textContent='Digite seu nome.';return null}
     if(phone.length<10||phone.length>13){err.textContent='Digite o WhatsApp com DDD.';return null}}
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){err.textContent='Digite um e-mail válido.';return null}
+  const byPhone=authMode==='in'&&!email.includes('@')&&onlyDigits(email).length>=10;
+  if(!byPhone&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){err.textContent=authMode==='in'?'Digite seu e-mail ou WhatsApp com DDD.':'Digite um e-mail válido.';return null}
   if(!pass){err.textContent='Digite a senha.';return null}
   if(authMode==='new'&&pass.length<6){err.textContent='A senha precisa ter pelo menos 6 caracteres.';return null}
   const h=await hash(pass);
-  if(authMode==='in'){const u=DB.users.find(x=>x.email===email);if(!u||u.pass!==h){err.textContent='E-mail ou senha não conferem.';return null}setMe(u);return u}
+  if(authMode==='in'){const d=onlyDigits(email).replace(/^55/,'');const u=byPhone?DB.users.find(x=>x.pass&&onlyDigits(x.phone).replace(/^55/,'')===d):DB.users.find(x=>x.email===email);if(!u||u.pass!==h){err.textContent='E-mail ou senha não conferem.';return null}setMe(u);return u}
   if(!f.get('lgpd')){err.textContent='Marque a autorização para continuar.';return null}
   if(DB.users.some(x=>x.email===email)){err.textContent='Esse e-mail já tem conta. Toque em "Já tenho conta".';return null}
   const u={id:uid(),name:String(f.get('name')).trim(),email,phone:onlyDigits(f.get('phone')),pass:h,role:'client',created:today()};DB.users.push(u);save();setMe(u);return u;
@@ -656,10 +676,10 @@ function openAccount(){
   body(`<p style="color:#cfc8bf;margin-bottom:6px">${esc(u.name)} · ${esc(u.email)} · ${esc(fmtPhone(u.phone))}</p>
     <div class="lbl">Próximos horários</div>
     ${up.length?up.map(b=>`<div class="bk"><div class="t">${hm(b.start)}</div><div class="c">${esc(svc(b.service).n)}<small>${dayLabel(b.date)} · ${esc(barber(b.barber).n)}</small></div>
-      <div class="a"><button class="chip" type="button" data-re="${b.id}">Remarcar</button><button class="chip r" type="button" data-cx="${b.id}">Não vou conseguir ir</button></div></div>`).join(''):'<div class="empty">Nenhum horário marcado.</div>'}
+      <div class="a">${minsUntil(b)>=DB.cfg.cancelH*60?`<button class="chip" type="button" data-re="${b.id}">Remarcar</button><button class="chip r" type="button" data-cx="${b.id}">Não vou conseguir ir</button>`:`<a class="chip" target="_blank" rel="noopener" href="${wa(SHOP_WA,'Oi! Tenho horário '+dayLabel(b.date)+' às '+hm(b.start)+' e preciso falar sobre ele.')}">Faltam menos de ${DB.cfg.cancelH}h: fale no WhatsApp</a>`}</div></div>`).join(''):'<div class="empty">Nenhum horário marcado.</div>'}
     ${wl.length?'<div class="lbl">Lista de espera</div>'+wl.map(w=>`<div class="bk free"><div class="t" style="font-size:15px">fila</div><div class="c">${esc(svc(w.service).n)}<small>${dayLabel(w.date)}</small></div></div>`).join(''):''}
     <div class="lbl">Histórico</div>
-    ${past.length?past.slice(0,10).map(b=>`<div class="bk done"><div class="t" style="font-size:16px">${parse(b.date).getDate()}/${pad(parse(b.date).getMonth()+1)}</div><div class="c">${esc(svc(b.service).n)}<small>${esc(barber(b.barber).n)}</small></div><div class="a">${statusTag(b)}</div></div>`).join(''):'<div class="empty">Seu histórico aparece aqui.</div>'}`);
+    ${past.length?past.slice(0,10).map(b=>`<div class="bk done"><div class="t" style="font-size:16px">${parse(b.date).getDate()}/${pad(parse(b.date).getMonth()+1)}</div><div class="c">${esc(svc(b.service).n)}<small>${esc(barber(b.barber).n)}</small></div><div class="a">${statusTag(b)}${b.status==='done'?` <a class="chip" target="_blank" rel="noopener" href="${REVIEW}">Avaliar no Google</a>`:''}</div></div>`).join(''):'<div class="empty">Seu histórico aparece aqui.</div>'}`);
   foot(`<button class="btn ghost" type="button" id="out">Sair</button><button class="btn fire" type="button" id="nb">Novo horário</button>`);
   $('#out').onclick=()=>{setMe(null);closeSheet();toast('Você saiu da conta')};
   $('#nb').onclick=()=>startBooking({});
@@ -676,14 +696,14 @@ function statusTag(b){return {done:'<span class="tag ok">atendido</span>',noshow
 /* ---------- painel do barbeiro ---------- */
 let P={tab:'hoje',date:null,who:null,q:''};
 function openPanel(){const u=me();if(!u||u.role!=='barber'){authMode='in';authFlow('Área do barbeiro',()=>{const v=me();if(v&&v.role==='barber')openPanel();else{toast('Essa conta não é de barbeiro');openAccount()}});return}
-  P.date=P.date||today();P.who=P.who||(u.owner?'all':u.barber);openSheet('Painel · '+u.name,true);drawPanel()}
+  P.date=P.date||today();P.who=P.who||(u.owner?'all':u.barber);P.seen=u.lastSeen||0;u.lastSeen=Date.now();save();openSheet('Painel · '+u.name,true);drawPanel()}
 function scope(){const u=me();return u.owner?(P.who==='all'?DB.barbers.map(b=>b.id):[P.who]):[u.barber]}
 function drawPanel(){
   const u=me();if(!u||u.role!=='barber'){closeSheet();return}
   const ids=scope();
   const pend=DB.waitlist.filter(w=>w.freed&&w.date>=today()&&ids.includes(w.freed.barber)).length;
   const tabs=[['hoje','Hoje'],['agenda','Agenda'],['clientes','Clientes'],['lembretes','Lembretes'],['bloqueios','Bloquear horário'],['resumo','Resumo']];
-  if(u.owner)tabs.push(['precos','Serviços e preços']);
+  if(u.owner)tabs.push(['precos','Serviços e preços'],['config','Equipe e regras']);
   $('#sBody').style.padding='0';
   body(`<div class="pgrid"><div class="pnav">${tabs.map(t=>`<button type="button" class="${P.tab===t[0]?'on':''}" data-tab="${t[0]}">${t[1]}${t[0]==='hoje'&&pend?'<em>'+pend+'</em>':''}</button>`).join('')}
     <span class="sp" style="flex:1"></span>${u.owner?'<button type="button" class="sp" id="reset" style="font-size:13px;color:var(--mute)">Zerar demonstração</button>':''}<button type="button" id="pout" style="font-size:13px;color:var(--mute)">Sair</button></div>
@@ -692,7 +712,7 @@ function drawPanel(){
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{P.tab=b.dataset.tab;drawPanel()});
   $('#pout').onclick=()=>{setMe(null);$('#sBody').style.padding='';closeSheet();toast('Você saiu do painel')};
   const rs=$('#reset');if(rs)rs.onclick=async()=>{if(!confirm('Apagar todos os dados da demonstração e voltar ao início?'))return;DB=await seed();save();setMe(DB.users[0]);toast('Demonstração zerada');drawPanel();renderChairs();renderServices()};
-  ({hoje:pHoje,agenda:pAgenda,clientes:pClientes,lembretes:pLembretes,bloqueios:pBloq,resumo:pResumo,precos:pPrecos})[P.tab]();
+  ({hoje:pHoje,agenda:pAgenda,clientes:pClientes,lembretes:pLembretes,bloqueios:pBloq,resumo:pResumo,precos:pPrecos,config:pConfig})[P.tab]();
 }
 function whoPicker(){const u=me();if(!u.owner)return '';
   return `<div class="tabs2" style="margin:0">${[['all','Todos'],...DB.barbers.map(b=>[b.id,b.n])].map(x=>`<button type="button" class="${P.who===x[0]?'on':''}" data-who="${x[0]}">${x[1]}</button>`).join('')}</div>`}
@@ -702,7 +722,7 @@ function dayList(date){
   const list=DB.bookings.filter(b=>b.date===date&&ids.includes(b.barber)&&b.status!=='cancelled').sort((a,b)=>a.start-b.start);
   const blocks=DB.blocks.filter(b=>b.date===date&&ids.includes(b.barber)).sort((a,b)=>a.start-b.start);
   const rows=[...list.map(b=>({k:'b',t:b.start,b})),...blocks.map(b=>({k:'x',t:b.start,b}))].sort((a,b)=>a.t-b.t);
-  if(!HOURS[parse(date).getDay()])return '<div class="empty">A barbearia não abre neste dia.</div>';
+  if(!ids.some(id=>hoursFor(id,date)))return '<div class="empty">'+(ids.length>1?'A barbearia não abre neste dia.':'Folga neste dia.')+'</div>';
   if(!rows.length)return '<div class="empty">Nenhum horário marcado. Quando alguém agendar pelo site, aparece aqui na hora.</div>';
   const nm=nowMin(),isT=date===today();
   return rows.map(r=>{
@@ -710,14 +730,16 @@ function dayList(date){
     const b=r.b,c=user(b.client)||{name:'Cliente',phone:''},s=svc(b.service);
     const late=isT&&b.status==='confirmed'&&b.start+15<nm;
     return `<div class="bk ${b.status!=='confirmed'?'done':''}"><div class="t">${hm(b.start)}</div>
-      <div class="c">${esc(c.name)}<small>${esc(s.n)} · ${hmShort(b.min)} · ${s.consult?'avaliação':brl(b.price)}${ids.length>1?' · '+esc(barber(b.barber).n):''}${late?' · <span style="color:var(--warn)">atrasado</span>':''}</small></div>
-      <div class="a">${b.status==='confirmed'?`<button class="chip g" type="button" data-done="${b.id}">Atendido</button><button class="chip r" type="button" data-no="${b.id}">Faltou</button>${c.phone?`<a class="chip" target="_blank" rel="noopener" href="${wa(c.phone,'Oi '+c.name.split(' ')[0]+', aqui é da Leandro Barber Studio.')}">WhatsApp</a>`:''}<button class="chip" type="button" data-cxp="${b.id}">Cancelar</button>`:statusTag(b)+(b.status!=='confirmed'?` <button class="chip" type="button" data-undo="${b.id}">Desfazer</button>`:'')}</div></div>`}).join('');
+      <div class="c">${esc(c.name)}<small>${esc(s.n)} · ${hmShort(b.min)} · ${s.consult?'avaliação':brl(b.price)}${ids.length>1?' · '+esc(barber(b.barber).n):''}${late?' · <span style="color:var(--warn)">atrasado</span>':''}${b.pay?' · '+esc(b.pay):''}${b.fit?' · encaixe':''}</small>${b.ts&&b.ts>P.seen&&b.by!=='barber'&&b.status==='confirmed'?' <span class="tag warn">novo</span>':''}</div>
+      <div class="a">${P.paying===b.id?`<select class="search" style="width:120px;height:34px" id="payM"><option>Pix</option><option>Cartão</option><option>Dinheiro</option></select><input class="search" style="width:96px;height:34px" id="payV" type="number" min="0" step="1" value="${b.price||0}" aria-label="Valor cobrado"><button class="chip f" type="button" data-payok="${b.id}">Confirmar</button><button class="chip" type="button" data-paycx="1">Voltar</button>`:b.status==='confirmed'?`<button class="chip g" type="button" data-done="${b.id}">Atendido</button><button class="chip r" type="button" data-no="${b.id}">Faltou</button>${c.phone?`<a class="chip" target="_blank" rel="noopener" href="${wa(c.phone,'Oi '+c.name.split(' ')[0]+', aqui é da Leandro Barber Studio.')}">WhatsApp</a>`:''}<button class="chip" type="button" data-cxp="${b.id}">Cancelar</button>`:statusTag(b)+(b.status==='done'&&c.phone?` <a class="chip" target="_blank" rel="noopener" href="${wa(c.phone,'Valeu pela visita, '+c.name.split(' ')[0]+'! Se curtiu o corte, deixa sua avaliação no Google, ajuda demais: '+REVIEW)}">Pedir avaliação</a>`:'')+(b.status!=='confirmed'?` <button class="chip" type="button" data-undo="${b.id}">Desfazer</button>`:'')}</div></div>`}).join('');
 }
 function bindDay(){
   const m=(sel,fn)=>document.querySelectorAll(sel).forEach(x=>x.onclick=()=>fn(x));
-  m('[data-done]',x=>{DB.bookings.find(b=>b.id===x.dataset.done).status='done';save();toast('Marcado como atendido');drawPanel()});
+  m('[data-done]',x=>{P.paying=x.dataset.done;drawPanel()});
+  m('[data-paycx]',()=>{P.paying=null;drawPanel()});
+  m('[data-payok]',x=>{const b=DB.bookings.find(b=>b.id===x.dataset.payok),v=+$('#payV').value;if(!(v>=0)){toast('Confira o valor');return}b.status='done';b.pay=$('#payM').value;b.price=v;P.paying=null;save();toast('Atendido · '+b.pay+' '+brl(v));drawPanel()});
   m('[data-no]',x=>{const b=DB.bookings.find(b=>b.id===x.dataset.no);b.status='noshow';freed(b.barber,b.date,b.start);save();toast('Falta registrada');drawPanel()});
-  m('[data-undo]',x=>{const b=DB.bookings.find(b=>b.id===x.dataset.undo);if(b.status==='cancelled'&&!fits(DB,b.barber,b.date,b.start,b.min,b.id)){toast('Esse horário já foi ocupado');return}b.status='confirmed';save();drawPanel()});
+  m('[data-undo]',x=>{const b=DB.bookings.find(b=>b.id===x.dataset.undo);delete b.pay;if(b.status==='cancelled'&&!fits(DB,b.barber,b.date,b.start,b.min,b.id)){toast('Esse horário já foi ocupado');return}b.status='confirmed';save();drawPanel()});
   m('[data-cxp]',x=>{const b=DB.bookings.find(b=>b.id===x.dataset.cxp);if(!confirm('Cancelar o horário de '+(user(b.client)||{name:'cliente'}).name+'?'))return;b.status='cancelled';b.cancelledBy='barber';freed(b.barber,b.date,b.start);save();toast('Horário cancelado. Vaga liberada.');drawPanel();renderChairs()});
   m('[data-unb]',x=>{DB.blocks=DB.blocks.filter(b=>b.id!==x.dataset.unb);save();toast('Horário liberado');drawPanel();renderChairs()});
 }
@@ -732,7 +754,9 @@ function pHoje(){
   $('#pm').innerHTML=`<div class="ph"><h3>Hoje, ${new Date().getDate()} de ${MO[new Date().getMonth()]}</h3>${whoPicker()}</div>
     ${waits.map(w=>{const c=user(w.client),s=svc(w.service);return `<div class="alert"><span><b>Vaga liberada ${dayLabel(w.date)} às ${hm(w.freed.start)}</b> com ${esc(barber(w.freed.barber).n)}. ${esc(c?c.name:'Cliente')} está na lista de espera (${esc(s.n.toLowerCase())}).</span>
       <span style="display:flex;gap:6px"><a class="chip f" target="_blank" rel="noopener" data-wl="${w.id}" href="${wa(c?c.phone:'','Oi '+(c?c.name.split(' ')[0]:'')+'! Abriu uma vaga '+dayLabel(w.date)+' às '+hm(w.freed.start)+' com o '+barber(w.freed.barber).n+' na Leandro Barber Studio. Quer ficar com ela? Responde SIM que eu já marco.')}">Avisar no WhatsApp</a><button class="chip" type="button" data-wlx="${w.id}">Dispensar</button></span></div>`}).join('')}
+    ${(()=>{const nw=DB.bookings.filter(b=>b.ts&&b.ts>P.seen&&b.by!=='barber'&&b.status==='confirmed'&&ids.includes(b.barber));return nw.length?`<div class="alert"><span><b>${nw.length} agendamento${nw.length>1?'s':''} novo${nw.length>1?'s':''} pelo site</b> desde a última vez que você abriu o painel: ${nw.slice(0,3).map(b=>esc((user(b.client)||{name:'Cliente'}).name.split(' ')[0])+' '+dayLabel(b.date)+' '+hm(b.start)).join(', ')}${nw.length>3?'…':''}</span></div>`:''})()}
     <div class="kpis"><div class="kpi"><b>${k.n}</b><span>horários hoje</span></div><div class="kpi"><b>${k.done}</b><span>já atendidos</span></div><div class="kpi"><b>${k.free}</b><span>vagas de 30 min livres</span></div><div class="kpi"><b>${brl(k.rev)}</b><span>previsto (${brl(k.got)} recebido)</span></div></div>
+    ${(()=>{const d=DB.bookings.filter(b=>b.date===today()&&ids.includes(b.barber)&&b.status==='done');if(!d.length)return '';const by={};d.forEach(b=>{const m=b.pay||'Não informado';by[m]=(by[m]||0)+(b.price||0)});return `<p class="sub" style="margin:-8px 0 18px">Caixa de hoje: ${Object.entries(by).map(([m,v])=>esc(m)+' '+brl(v)).join(' · ')}</p>`})()}
     ${next?`<div class="lbl">Próximo cliente</div><div class="ticket" style="margin-bottom:18px;padding:18px"><span style="font-size:28px;font-weight:900">${hm(next.start)}</span> · <b>${esc((user(next.client)||{name:'Cliente'}).name)}</b> · ${esc(svc(next.service).n)} · ${esc(barber(next.barber).n)}</div>`:''}
     <div class="ph" style="margin-top:6px"><h3 style="font-size:18px">Agenda do dia</h3><button class="btn fire sm" type="button" id="manual">Marcar cliente que ligou</button></div>${dayList(today())}`;
   bindWho();bindDay();$('#manual').onclick=()=>{let d=today();for(let i=0;i<14;i++){const x=ds(addDays(new Date(),i));if(scope().some(id=>freeSlots(id,x,30).length)){d=x;break}}manualForm(d)};
@@ -759,19 +783,22 @@ function manualForm(date){
     <label>Barbeiro<select name="bar">${bars.map(b=>`<option value="${b.id}" ${P.who===b.id?'selected':''}>${esc(b.n)}</option>`).join('')}</select></label>
     <label>Serviço<select name="sid">${DB.services.map(s=>`<option value="${s.id}">${esc(s.n)} · ${hmShort(s.min)}</option>`).join('')}</select></label>
     <label>Dia<input name="date" type="date" value="${date}" min="${today()}"></label>
-    <label>Horário livre<select name="t" id="mt"></select></label>
+    <label style="display:flex;gap:10px;align-items:center;font-size:14px;color:#cfc8bf"><input type="checkbox" name="fit" style="width:20px;height:20px;flex:none"> Encaixe: mostrar todos os horários, mesmo ocupados</label>
+    <label>Horário<select name="t" id="mt"></select></label>
     <div class="err" id="merr"></div><button class="btn fire" type="submit">Marcar horário</button></form>`;
   const f=$('#mf');
-  const fill=()=>{const d=f.date.value,s=svc(f.sid.value);const sl=d?freeSlots(f.bar.value,d,s.min):[];$('#mt').innerHTML=sl.length?sl.map(t=>`<option value="${t}">${hm(t)}</option>`).join(''):'<option value="">Sem horário livre neste dia</option>'};
-  ['bar','sid','date'].forEach(n=>f[n].onchange=fill);fill();
+  const fill=()=>{const d=f.date.value,s=svc(f.sid.value);let sl=d?freeSlots(f.bar.value,d,s.min):[];
+    if(d&&f.fit.checked){const h=hoursFor(f.bar.value,d);sl=[];if(h)for(let t=h[0];t<h[1];t+=15)sl.push(t)}$('#mt').innerHTML=sl.length?sl.map(t=>`<option value="${t}">${hm(t)}</option>`).join(''):'<option value="">Sem horário livre neste dia</option>'};
+  ['bar','sid','date','fit'].forEach(n=>f[n].onchange=fill);fill();
   $('#mback').onclick=drawPanel;
   f.onsubmit=e=>{e.preventDefault();const err=$('#merr');let cid=f.cid.value;
     if(!f.t.value){err.textContent='Escolha um dia com horário livre.';return}
     if(!cid){const name=f.name.value.trim(),phone=onlyDigits(f.phone.value);if(name.length<2||phone.length<10){err.textContent='Escolha um cliente da lista ou preencha nome e WhatsApp com DDD.';return}
       const c={id:uid(),name,email:'',phone,pass:'',role:'client',manual:true,created:today()};DB.users.push(c);cid=c.id}
     const s=svc(f.sid.value),t=+f.t.value;
-    if(!fits(DB,f.bar.value,f.date.value,t,s.min)){err.textContent='Esse horário acabou de ser ocupado.';fill();return}
-    DB.bookings.push({id:uid(),client:cid,barber:f.bar.value,service:s.id,date:f.date.value,start:t,min:s.min,price:s.p,status:'confirmed',created:today(),by:'barber'});save();
+    const fit=f.fit.checked;
+    if(!fit&&!fits(DB,f.bar.value,f.date.value,t,s.min)){err.textContent='Esse horário acabou de ser ocupado.';fill();return}
+    DB.bookings.push({id:uid(),client:cid,barber:f.bar.value,service:s.id,date:f.date.value,start:t,min:s.min,price:s.p,status:'confirmed',created:today(),by:'barber',fit:fit&&!fits(DB,f.bar.value,f.date.value,t,s.min)||undefined});save();
     P.date=f.date.value;P.tab=f.date.value===today()?'hoje':'agenda';toast('Horário marcado');drawPanel();renderChairs()};
 }
 function clientStats(cid,ids){const l=DB.bookings.filter(b=>b.client===cid&&(!ids||ids.includes(b.barber)));
@@ -783,23 +810,30 @@ function pClientes(){
   const all=DB.users.filter(u=>u.role==='client').map(u=>({u,st:clientStats(u.id,ids)}))
     .filter(x=>!q||x.u.name.toLowerCase().includes(q)||onlyDigits(x.u.phone).includes(onlyDigits(q)||'@@')||x.u.email.includes(q))
     .sort((a,b)=>b.st.visits-a.st.visits||a.u.name.localeCompare(b.u.name));
-  const gone=all.filter(x=>x.st.last&&!x.st.next&&(new Date()-parse(x.st.last.date))/864e5>25).length;
+  const isGone=x=>x.st.last&&!x.st.next&&(new Date()-parse(x.st.last.date))/864e5>25;
+  const gone=all.filter(isGone).length;
+  const shown=P.gone?all.filter(isGone):all;
+  const u0=me();
   $('#pm').innerHTML=`<div class="ph"><h3>Clientes cadastrados (${DB.users.filter(u=>u.role==='client').length})</h3><input class="search" id="q" placeholder="Buscar nome, WhatsApp ou e-mail" value="${esc(P.q)}"></div>
-    ${gone?`<div class="alert"><span><b>${gone} cliente${gone>1?'s':''}</b> sem voltar há mais de 25 dias e sem horário marcado. Vale chamar no WhatsApp.</span></div>`:''}
+    ${gone?`<div class="alert"><span><b>${gone} cliente${gone>1?'s':''}</b> sem voltar há mais de 25 dias e sem horário marcado. Vale chamar no WhatsApp.</span><button class="chip f" type="button" id="goneT">${P.gone?'Mostrar todos':'Ver só esses'}</button></div>`:''}
     <table class="cl"><thead><tr><th>Cliente</th><th class="hm">Cadastro</th><th>Visitas</th><th class="hm">Último corte</th><th class="hm">Próximo</th><th class="hm">Faltas</th><th></th></tr></thead><tbody>
-    ${all.map(({u,st})=>`<tr><td><b>${esc(u.name)}</b><br><span style="color:var(--mute);font-size:13px">${esc(fmtPhone(u.phone))}${u.manual?' · marcado pelo balcão':''}</span></td>
+    ${shown.map(({u,st})=>`<tr><td><b>${esc(u.name)}</b>${isBlocked(u)?' <span class="tag bad">pausado</span>':''}<br><span style="color:var(--mute);font-size:13px">${esc(fmtPhone(u.phone))}${u.manual?' · marcado pelo balcão':''}</span></td>
       <td class="hm n">${parse(u.created).getDate()}/${pad(parse(u.created).getMonth()+1)}</td><td class="n">${st.visits}${st.spent?'<br><span style="color:var(--mute);font-size:13px">'+brl(st.spent)+'</span>':''}</td>
       <td class="hm n">${st.last?parse(st.last.date).getDate()+'/'+pad(parse(st.last.date).getMonth()+1):'-'}</td><td class="hm">${st.next?dayLabel(st.next.date)+' '+hm(st.next.start):'-'}</td><td class="hm n">${st.no||'-'}</td>
-      <td>${u.phone?`<a class="chip" target="_blank" rel="noopener" href="${wa(u.phone,'Oi '+u.name.split(' ')[0]+', tudo certo? Aqui é da Leandro Barber Studio. Bora marcar o próximo corte?')}">WhatsApp</a>`:''}</td></tr>`).join('')||'<tr><td colspan="7" style="color:var(--mute)">Nenhum cliente encontrado.</td></tr>'}
+      <td>${u.phone?`<a class="chip" target="_blank" rel="noopener" href="${wa(u.phone,'Oi '+u.name.split(' ')[0]+', tudo certo? Aqui é da Leandro Barber Studio. Bora marcar o próximo corte?')}">WhatsApp</a>`:''}${u0.owner&&isBlocked(u)?` <button class="chip" type="button" data-unbl="${u.id}">Liberar agendamento</button>`:''}${u0.owner&&u.pass?` <button class="chip" type="button" data-rpw="${u.id}">Nova senha</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" style="color:var(--mute)">Nenhum cliente encontrado.</td></tr>'}
     </tbody></table>`;
   const qi=$('#q');qi.oninput=()=>{P.q=qi.value;const pos=qi.selectionStart;pClientes();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)};
+  const gt=$('#goneT');if(gt)gt.onclick=()=>{P.gone=!P.gone;pClientes()};
+  document.querySelectorAll('[data-unbl]').forEach(b=>b.onclick=()=>{const c=user(b.dataset.unbl);c.unblocked=true;save();toast(c.name.split(' ')[0]+' pode agendar pelo site de novo');pClientes()});
+  document.querySelectorAll('[data-rpw]').forEach(b=>b.onclick=async()=>{const c=user(b.dataset.rpw);if(!confirm('Trocar a senha de '+c.name+' para uma provisória?'))return;const np=String(Math.floor(100000+Math.random()*900000));c.pass=await hash(np);save();
+    $('#pm').insertAdjacentHTML('afterbegin',`<div class="alert"><span>Senha provisória de <b>${esc(c.name)}</b>: <b>${np}</b></span>${c.phone?`<a class="chip f" target="_blank" rel="noopener" href="${wa(c.phone,'Oi '+c.name.split(' ')[0]+'! Sua senha provisória do site da Leandro Barber Studio é '+np+'.')}">Enviar no WhatsApp</a>`:''}</div>`)});
 }
 function pLembretes(){
   const ids=scope(),tm=ds(addDays(new Date(),1));
   const l=DB.bookings.filter(b=>b.date===tm&&ids.includes(b.barber)&&b.status==='confirmed').sort((a,b)=>a.start-b.start);
   $('#pm').innerHTML=`<div class="ph"><h3>Lembretes de amanhã</h3>${whoPicker()}</div>
   <p class="sub" style="margin-bottom:16px">Um toque em cada nome abre o WhatsApp com a mensagem pronta. Quem responder que não vai, você cancela aqui e a vaga volta para o site na hora.</p>
-  ${!HOURS[addDays(new Date(),1).getDay()]?'<div class="empty">A barbearia não abre amanhã.</div>':l.length?l.map(b=>{const c=user(b.client)||{name:'Cliente',phone:''};return `<div class="bk ${b.reminded?'done':''}"><div class="t">${hm(b.start)}</div><div class="c">${esc(c.name)}<small>${esc(svc(b.service).n)} · ${esc(barber(b.barber).n)}${b.reminded?' · lembrete enviado':''}</small></div>
+  ${!shopOpen(ds(addDays(new Date(),1)))?'<div class="empty">A barbearia não abre amanhã.</div>':l.length?l.map(b=>{const c=user(b.client)||{name:'Cliente',phone:''};return `<div class="bk ${b.reminded?'done':''}"><div class="t">${hm(b.start)}</div><div class="c">${esc(c.name)}<small>${esc(svc(b.service).n)} · ${esc(barber(b.barber).n)}${b.reminded?' · lembrete enviado':''}</small></div>
     <div class="a">${c.phone?`<a class="chip f" target="_blank" rel="noopener" data-rem="${b.id}" href="${wa(c.phone,'Oi '+c.name.split(' ')[0]+'! Passando para confirmar seu horário amanhã às '+hm(b.start)+' com o '+barber(b.barber).n+' na Leandro Barber Studio. Responde SIM para confirmar ou NÃO VOU se não puder vir, que eu libero a vaga.')}">Enviar lembrete</a>`:''}<button class="chip r" type="button" data-cxp="${b.id}">Não vem</button></div></div>`}).join(''):'<div class="empty">Ninguém marcado para amanhã ainda.</div>'}`;
   bindWho();bindDay();
   document.querySelectorAll('[data-rem]').forEach(a=>a.addEventListener('click',()=>{const b=DB.bookings.find(x=>x.id===a.dataset.rem);b.reminded=true;save();setTimeout(drawPanel,300)}));
@@ -816,13 +850,13 @@ function pBloq(){
     <label>Motivo<input name="why" value="Almoço" maxlength="40"></label><div class="err" id="berr"></div><button class="btn fire" type="submit">Bloquear</button></form>
   <div class="lbl" style="margin-top:28px">Bloqueios marcados</div>${list.length?list.map(b=>`<div class="bk free"><div class="t" style="font-size:16px">${parse(b.date).getDate()}/${pad(parse(b.date).getMonth()+1)}</div><div class="c">${esc(b.why)}<small>${esc(barber(b.barber).n)} · ${hm(b.start)} às ${hm(b.start+b.min)}</small></div><div class="a"><button class="chip" type="button" data-unb="${b.id}">Liberar</button></div></div>`).join(''):'<div class="empty">Nenhum bloqueio.</div>'}`;
   const f=$('#bf');
-  const fill=()=>{const h=HOURS[parse(f.date.value||today()).getDay()];$('#per').style.display=f.kind.value==='day'?'none':'grid';
+  const fill=()=>{const h=hoursFor(f.bar.value,f.date.value||today());$('#per').style.display=f.kind.value==='day'?'none':'grid';
     if(!h){f.from.innerHTML=f.to.innerHTML='<option value="">fechado</option>';return}
     let a='',b='';for(let t=h[0];t<h[1];t+=STEP)a+=`<option value="${t}">${hm(t)}</option>`;for(let t=h[0]+STEP;t<=h[1];t+=STEP)b+=`<option value="${t}" ${t===h[0]+60?'selected':''}>${hm(t)}</option>`;f.from.innerHTML=a;f.to.innerHTML=b;
     if(h[1]-h[0]>300){f.from.value=720;f.to.value=780}};
-  f.date.onchange=fill;f.kind.onchange=fill;fill();
-  f.onsubmit=e=>{e.preventDefault();const err=$('#berr'),d=f.date.value,h=d&&HOURS[parse(d).getDay()];
-    if(!h){err.textContent='A barbearia não abre neste dia.';return}
+  f.date.onchange=fill;f.kind.onchange=fill;f.bar.onchange=fill;fill();
+  f.onsubmit=e=>{e.preventDefault();const err=$('#berr'),d=f.date.value,h=d&&hoursFor(f.bar.value,d);
+    if(!h){err.textContent='Esse barbeiro não trabalha neste dia.';return}
     const st=f.kind.value==='day'?h[0]:+f.from.value,en=f.kind.value==='day'?h[1]:+f.to.value;
     if(!(en>st)){err.textContent='O horário final precisa ser depois do inicial.';return}
     const clash=DB.bookings.filter(b=>b.barber===f.bar.value&&b.date===d&&b.status==='confirmed'&&overlaps(st,en-st,b.start,b.min));
@@ -845,8 +879,45 @@ function pResumo(){
   <div class="kpis"><div class="kpi"><b>${tot.n}</b><span>atendimentos</span></div><div class="kpi"><b>${brl(tot.rev)}</b><span>faturado</span></div><div class="kpi"><b>${rate}%</b><span>de faltas (${tot.no})</span></div><div class="kpi"><b>${tot.can}</b><span>cancelamentos com aviso</span></div></div>
   <div class="kpis" style="grid-template-columns:repeat(${Math.max(1,ids.length)},1fr)">${per}</div>
   <p class="sub" style="margin:4px 0 16px">Mais pedidos: ${best||'ainda sem dados'}.</p>
-  <table class="cl"><thead><tr><th>Dia</th><th>Atendidos</th><th>Faturado</th><th>Faltas</th><th class="hm">Cancelados</th></tr></thead><tbody>${rows}</tbody></table>`;
+  <table class="cl"><thead><tr><th>Dia</th><th>Atendidos</th><th>Faturado</th><th>Faltas</th><th class="hm">Cancelados</th></tr></thead><tbody>${rows}</tbody></table>
+  ${(()=>{const n=new Date(),m0=ds(new Date(n.getFullYear(),n.getMonth(),1));const bs=DB.barbers.filter(b=>ids.includes(b.id)&&b.com>0);if(!bs.length)return '';
+    return `<div class="lbl" style="margin-top:26px;font-size:15px;color:var(--ink)">Comissões de ${MO[n.getMonth()]} até hoje</div><table class="cl"><thead><tr><th>Barbeiro</th><th>Faturado</th><th>Comissão</th><th>A pagar</th></tr></thead><tbody>${bs.map(b=>{const v=DB.bookings.filter(x=>x.barber===b.id&&x.status==='done'&&x.date>=m0&&x.date<=today()).reduce((a,x)=>a+(x.price||0),0);return `<tr><td><b>${esc(b.n)}</b></td><td class="n">${brl(v)}</td><td class="n">${b.com}%</td><td class="n"><b>${brl(Math.round(v*b.com)/100)}</b></td></tr>`}).join('')}</tbody></table>`})()}`;
   bindWho();
+}
+function pConfig(){
+  const days=[2,3,4,5,6,0,1];
+  const opts=(sel,from,to)=>{let o='';for(let t=from;t<=to;t+=30)o+=`<option value="${t}" ${t===sel?'selected':''}>${hm(t)}</option>`;return o};
+  $('#pm').innerHTML=`<div class="ph"><h3>Equipe e regras</h3></div>
+  <form id="cf"><p class="sub" style="margin-bottom:6px">Marque os dias que cada um trabalha. O que mudar aqui vale na hora para o site.</p><div class="lbl" style="font-size:15px;color:var(--ink)">Regras do agendamento</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px" class="f">
+    <label>Antecedência mínima para marcar<select name="lead">${[[0,'Sem mínimo'],[30,'30 minutos'],[60,'1 hora'],[120,'2 horas'],[240,'4 horas']].map(x=>`<option value="${x[0]}" ${DB.cfg.lead===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></label>
+    <label>Cliente cancela pelo site até<select name="cancelH">${[1,2,3,6,12,24].map(x=>`<option value="${x}" ${DB.cfg.cancelH===x?'selected':''}>${x}h antes</option>`).join('')}</select></label>
+    <label>Pausar agendamento online depois de<select name="maxNo">${[2,3,4,5,99].map(x=>`<option value="${x}" ${DB.cfg.maxNo===x?'selected':''}>${x===99?'Nunca pausar':x+' faltas'}</option>`).join('')}</select></label>
+  </div>
+  ${DB.barbers.map(b=>`<div class="box" style="margin-top:18px;padding:18px"><div class="ph" style="margin-bottom:8px"><h3 style="font-size:19px">${esc(b.n)}${b.owner?' <span class="tag mute">dono</span>':''}</h3>
+    <label style="font-size:13px;color:var(--mute);display:flex;gap:8px;align-items:center">Comissão <input class="search" style="width:80px;height:36px" type="number" min="0" max="100" name="com_${b.id}" value="${b.com||0}">%</label></div>
+    <div style="display:grid;gap:6px">${days.map(d=>{const h=b.hours[d];return `<div style="display:grid;grid-template-columns:74px 1fr;gap:8px;align-items:center;font-size:14px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="on_${b.id}_${d}" ${h?'checked':''} style="width:18px;height:18px" aria-label="Trabalha ${WD[d]}">${WD[d][0].toUpperCase()+WD[d].slice(1,3)}</label>
+      <span style="display:flex;gap:6px;align-items:center"><select class="search" style="width:88px;height:34px;padding:0 8px" name="a_${b.id}_${d}">${opts(h?h[0]:540,360,1320)}</select> às <select class="search" style="width:88px;height:34px;padding:0 8px" name="z_${b.id}_${d}">${opts(h?h[1]:1200,390,1380)}</select></span></div>`}).join('')}</div></div>`).join('')}
+  <div class="err" id="cerr"></div><button class="btn fire" type="submit" style="margin-top:14px">Salvar equipe e regras</button></form>
+  <div class="box" style="margin-top:26px;padding:18px"><div class="lbl" style="margin-top:0;font-size:15px;color:var(--ink)">Adicionar barbeiro</div>
+  <form class="f" id="nbf" style="max-width:520px"><label>Nome<input name="n" maxlength="30"></label><label>Especialidade<input name="what" maxlength="80" placeholder="Ex.: degradê e barba"></label>
+  <label>E-mail de acesso<input name="email" type="email"></label><label>Senha de acesso<input name="pass" type="text" minlength="6"></label><label>Comissão (%)<input name="com" type="number" min="0" max="100" value="50"></label>
+  <div class="err" id="nberr"></div><button class="btn ghost" type="submit">Adicionar à equipe</button></form></div>`;
+  $('#cf').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),err=$('#cerr');const next={};
+    for(const b of DB.barbers){const com=+f.get('com_'+b.id);if(!(com>=0&&com<=100)){err.textContent='Comissão de '+b.n+' precisa ficar entre 0 e 100.';return}
+      const hrs={};for(const d of days){if(!f.get('on_'+b.id+'_'+d)){hrs[d]=null;continue}const a=+f.get('a_'+b.id+'_'+d),z=+f.get('z_'+b.id+'_'+d);if(!(z>a)){err.textContent=b.n+', '+WD[d]+': o fim precisa ser depois do início.';return}hrs[d]=[a,z]}
+      next[b.id]={com,hrs}}
+    DB.barbers.forEach(b=>{b.com=next[b.id].com;b.hours=next[b.id].hrs});
+    DB.cfg={lead:+f.get('lead'),cancelH:+f.get('cancelH'),maxNo:+f.get('maxNo')};save();renderChairs();renderHours();toast('Equipe e regras salvas');pConfig()};
+  $('#nbf').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),err=$('#nberr');const n=String(f.get('n')||'').trim(),email=String(f.get('email')||'').trim().toLowerCase(),pass=String(f.get('pass')||''),com=+f.get('com');
+    if(n.length<2){err.textContent='Digite o nome.';return}
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){err.textContent='Digite um e-mail válido.';return}
+    if(DB.users.some(u=>u.email===email)){err.textContent='Esse e-mail já está em uso.';return}
+    if(pass.length<6){err.textContent='A senha precisa ter pelo menos 6 caracteres.';return}
+    if(!(com>=0&&com<=100)){err.textContent='Comissão entre 0 e 100.';return}
+    let id=n.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'')||'b';while(DB.barbers.some(b=>b.id===id))id+='2';
+    DB.barbers.push({id,n,what:String(f.get('what')||'').trim()||'Barbeiro da casa.',com,hours:JSON.parse(JSON.stringify(HOURS))});
+    DB.users.push({id:uid(),name:n,email,phone:'',pass:await hash(pass),role:'barber',barber:id,created:today()});save();renderChairs();renderHours();toast(n+' entrou na equipe');pConfig()};
 }
 function pPrecos(){
   $('#pm').innerHTML=`<div class="ph"><h3>Serviços e preços</h3></div><p class="sub" style="margin-bottom:16px">Mudou aqui, muda no site na hora. Horários já marcados mantêm o preço antigo.</p>
@@ -869,7 +940,8 @@ function privacy(){openSheet('Privacidade');body(`<div style="color:#cfc8bf;disp
 /* ---------- início ---------- */
 async function init(){
   let raw=store.get(KEY);try{DB=raw?JSON.parse(raw):null}catch(e){DB=null}
-  if(!DB||DB.v!==1){DB=await seed();save()}
+  if(!DB||DB.v!==1){DB=await seed()}
+  migrate(DB);save();
   renderWho();renderChairs();renderServices();renderHours();
   const hint=$('#hint');addEventListener('scroll',()=>{hint.style.opacity=scrollY>40?0:1},{passive:true});
   document.querySelectorAll('[data-book]').forEach(b=>b.onclick=()=>startBooking({}));
